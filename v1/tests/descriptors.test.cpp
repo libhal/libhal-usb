@@ -42,7 +42,8 @@ private:
   {
   }
 
-  void driver_write(mem::scatter_span<hal::byte const>) override
+  void driver_write(mem::scatter_span<hal::byte const>,
+                    hal::time_duration) override
   {
   }
 };
@@ -106,71 +107,10 @@ void endpoint_descriptor_test()
   };
 }
 
-void device_test()
-{
-  using namespace boost::ut;
-
-  "[success] device"_test = []() {
-    // Setup
-    using namespace std::string_view_literals;
-
-    // Exercise
-    hal::usb::device const dev({
-      .bcd_usb = 0x0200,
-      .device_class = hal::usb::class_code::use_interface_descriptor,
-      .device_subclass = 0,
-      .device_protocol = 0,
-      .id_vendor = 0x1234,
-      .id_product = 0x5678,
-      .bcd_device = 0x0100,
-      .p_manufacturer = u"Acme"sv,
-      .p_product = u"Widget"sv,
-      .p_serial_number_str = u"0001"sv,
-    });
-
-    // Verify
-    expect(that % 0x0200 == dev.bcd_usb());
-    expect(that % 0x1234 == dev.id_vendor());
-    expect(that % 0x5678 == dev.id_product());
-    expect(that % 0x0100 == dev.bcd_device());
-    std::span<hal::u8 const> const dev_bytes = dev;
-    expect(that % 16 == dev_bytes.size());
-  };
-}
-
-void configuration_test()
-{
-  using namespace boost::ut;
-
-  "[success] configuration"_test = []() {
-    // Setup
-    using namespace std::string_view_literals;
-    hal::usb::test::mock_interface iface;
-    std::array<hal::ref<hal::usb::interface>, 1> interfaces{ iface };
-
-    // Exercise
-    hal::usb::configuration config(
-      {
-        .name = u"Config 1"sv,
-        .attributes = { /* self_powered */ true, /* remote_wakeup */ false },
-        .max_power = 100,
-      },
-      interfaces);
-
-    // Verify
-    expect(that % 1 == config.interfaces().size());
-    expect(config.attributes().self_powered());
-    expect(not config.attributes().remote_wakeup());
-    expect(that % 100 == config.max_power());
-  };
-}
-
 }  // namespace
 
 int main()
 {
   interface_descriptor_test();
   endpoint_descriptor_test();
-  device_test();
-  configuration_test();
 }

@@ -85,14 +85,18 @@ class libhal_usb_conan(ConanFile):
         self._validate_compiler_version()
 
     def build_requirements(self):
-        self.tool_requires("cmake/[^4.0.0]")
+        self.tool_requires("cmake/[^4.5.0]")
         self.tool_requires("ninja/[^1.3.0]")
         self.test_requires("boost-ext-ut/2.3.1")
-        self.tool_requires("libhal-cmake-util/[^5.0.9]")
+        self.tool_requires("libhal-cmake-util/[^5.0.17]")
 
     def requirements(self):
-        self.requires("libhal/5.0.0")
-        self.requires("libhal-util/6.0.0")
+        # libhal 5 and libhal-util 6 are only released as pre-releases
+        # (alpha.N) so far. Remove include_prerelease once they are published.
+        self.requires("libhal/[>=5.0.0-alpha.29 <6, include_prerelease]",
+                      transitive_headers=True)
+        self.requires("libhal-util/[>=6.0.0-alpha.17 <7, include_prerelease]",
+                      transitive_headers=True)
 
     def layout(self):
         build_path = Path("build") / (

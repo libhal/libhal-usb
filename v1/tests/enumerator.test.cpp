@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.usb;
@@ -23,9 +23,7 @@ import test_util;
 namespace {
 
 // Bundles a mock control endpoint + mock interface + enumerator wired
-// together, matching the construction pattern real applications use. Wraps
-// the stack-local mocks with `unsafe_assume_static_tag` (they outlive the
-// enumerator within each test case, so this is safe here).
+// together, matching the construction pattern real applications use.
 struct test_rig
 {
   explicit test_rig(hal::u8 p_retry_max = 3)
@@ -41,15 +39,9 @@ struct test_rig
 
   hal::usb::test::mock_control_endpoint ctrl_ep{};
   hal::usb::test::mock_interface iface{};
-  hal::ptr<hal::usb::control_endpoint> ctrl_ep_ptr{
-    mem::unsafe_assume_static_tag{},
-    ctrl_ep
-  };
-  std::array<hal::ptr<hal::usb::interface>, 1> ifaces{
-    hal::ptr<hal::usb::interface>(mem::unsafe_assume_static_tag{}, iface)
-  };
+  std::array<hal::ref<hal::usb::interface>, 1> ifaces{ iface };
   hal::usb::info info;
-  hal::usb::enumerator en{ ctrl_ep_ptr, info, ifaces };
+  hal::usb::enumerator en{ ctrl_ep, info, ifaces };
 };
 
 hal::usb::setup_packet make_standard_device_request(
@@ -111,10 +103,7 @@ void poll_test()
     []() {
       // Setup
       hal::usb::test::mock_control_endpoint ctrl_ep;
-      hal::ptr<hal::usb::control_endpoint> ctrl_ep_ptr{
-        mem::unsafe_assume_static_tag{}, ctrl_ep
-      };
-      std::array<hal::ptr<hal::usb::interface>, 0> no_interfaces{};
+      std::array<hal::ref<hal::usb::interface>, 0> no_interfaces{};
       hal::usb::info info{ .manufacturer = u"Acme",
                            .product = u"Widget",
                            .serial_number = u"0001",
@@ -124,7 +113,7 @@ void poll_test()
       // Exercise
       bool installed_while_alive = false;
       {
-        hal::usb::enumerator en{ ctrl_ep_ptr, info, no_interfaces };
+        hal::usb::enumerator en{ ctrl_ep, info, no_interfaces };
         installed_while_alive = ctrl_ep.has_bus_event_callback();
       }
 
@@ -331,6 +320,46 @@ void malformed_request_test()
   };
 }
 
+void ownership_test()
+{
+  using namespace boost::ut;
+
+  "[failure] a second enumerator on one control endpoint throws"_test = []() {
+    // Setup
+    test_rig rig;
+    std::array<hal::ref<hal::usb::interface>, 0> no_interfaces{};
+
+    // Exercise + Verify
+    expect(throws<hal::subscription_busy>([&] {
+      hal::usb::enumerator second{ rig.ctrl_ep, rig.info, no_interfaces };
+    }));
+    expect(rig.ctrl_ep.has_bus_event_callback());
+  };
+
+  "[success] inplace_enumerator forwards host events to each interface"_test =
+    []() {
+      // Setup
+      hal::usb::test::mock_control_endpoint ctrl_ep;
+      hal::usb::test::mock_interface first;
+      hal::usb::test::mock_interface second;
+      hal::usb::info const info{ .manufacturer = u"Acme",
+                                 .product = u"Widget",
+                                 .serial_number = u"0001",
+                                 .vendor_id = 0x1234,
+                                 .product_id = 0x5678 };
+      hal::usb::inplace_enumerator en(ctrl_ep, info, first, second);
+
+      // Exercise
+      en.poll();
+
+      // Verify
+      expect(that % 1 == first.m_host_event_count);
+      expect(that % 1 == second.m_host_event_count);
+      expect(hal::usb::host_event::reset == first.m_host_events[0]);
+      expect(hal::usb::host_event::reset == second.m_host_events[0]);
+    };
+}
+
 }  // namespace
 
 int main()
@@ -342,4 +371,5 @@ int main()
   set_configuration_test();
   get_status_test();
   malformed_request_test();
+  ownership_test();
 }

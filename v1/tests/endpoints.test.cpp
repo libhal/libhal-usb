@@ -12,10 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-#include <span>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.usb;
@@ -53,7 +52,7 @@ private:
   {
     ++m_write_calls;
     m_last_write_was_zlp = (p_data.length() == 0);
-    for (auto chunk : p_data) {
+    for (auto chunk : p_data.spans()) {
       for (auto b : chunk) {
         if (m_written_length < m_written.size()) {
           m_written[m_written_length++] = b;
@@ -90,15 +89,18 @@ private:
   {
   }
 
-  void driver_on_receive(
-    mem::optional_ptr<hal::usb::receive_callback> const&) override
+  void driver_on_receive(hal::usb::receive_callback&) override
+  {
+  }
+
+  void driver_clear_receive() noexcept override
   {
   }
 
   hal::usize driver_read(mem::scatter_span<hal::byte> p_buffer) override
   {
     hal::usize written = 0;
-    for (auto chunk : p_buffer) {
+    for (auto chunk : p_buffer.spans()) {
       for (auto& b : chunk) {
         if (written >= m_available) {
           return written;

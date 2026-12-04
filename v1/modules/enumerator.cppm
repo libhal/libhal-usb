@@ -12,16 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <optional>
-#include <span>
-#include <string_view>
-#include <utility>
-
 export module hal.usb:enumerator;
+
+import std;
 
 import hal;
 import hal.util;
@@ -233,12 +226,29 @@ export struct info
  * enumeration. Applications are free to implement their own enumerator if
  * this one does not meet their needs.
  *
- * The enumerator takes shared ownership of the control endpoint and
- * interfaces via hal::ptr. Once objects are given to the enumerator, their
- * virtual APIs must not be called from outside the enumerator. The
- * enumerator is solely responsible for driving these APIs; external calls
- * can violate critical invariants about device state and enumeration
- * progress.
+ * The enumerator borrows the control endpoint and the interfaces, so they must
+ * outlive it. Once objects are given to the enumerator, their virtual APIs
+ * must not be called from outside the enumerator. The enumerator is solely
+ * responsible for driving these APIs; external calls can violate critical
+ * invariants about device state and enumeration progress.
+ *
+ * Usage:
+ *
+ * ```cpp
+ * // usb1 is a hal::usb::control_endpoint, serial a hal::usb::interface
+ * std::array<hal::ref<hal::usb::interface>, 1> interfaces{ serial };
+ * hal::usb::enumerator enumerator(usb1,
+ *                                 { .manufacturer = u"libhal",
+ *                                   .product = u"Serial demo",
+ *                                   .serial_number = u"0001",
+ *                                   .vendor_id = 0x1209,
+ *                                   .product_id = 0x0001 },
+ *                                 interfaces);
+ * while (true) {
+ *   enumerator.poll();
+ *   // ... the rest of the application's loop
+ * }
+ * ```
  */
 export class enumerator
 {
@@ -249,15 +259,18 @@ public:
    * Initializes the enumerator with the provided control endpoint, device
    * information, and interface list.
    *
-   * @param p_ctrl_ep A strong pointer to the device's control endpoint.
+   * @param p_ctrl_ep The device's control endpoint. Must outlive this
+   * enumerator.
    * @param p_info Configuration information for the USB device.
-   * @param p_interfaces A span of strong pointers to the device's interfaces.
-   *                     The lifetime of the array backing this span must
-   *                     outlive this enumerator object.
+   * @param p_interfaces The device's interfaces. The array behind this span
+   * and every interface in it must outlive this enumerator.
+   * @throws hal::subscription_busy - if something else already receives the
+   * control endpoint's bus events
    */
-  enumerator(hal::ptr<control_endpoint> const& p_ctrl_ep,
-             info p_info,
-             std::span<hal::ptr<interface>> p_interfaces)
+  enumerator(hal::ref<control_endpoint> p_ctrl_ep [[clang::lifetimebound]],
+             info const& p_info,
+             std::span<hal::ref<interface>> p_interfaces
+             [[clang::lifetimebound]])
     : m_ctrl_ep(p_ctrl_ep)
     , m_interfaces(p_interfaces)
     , m_info(p_info)
@@ -267,19 +280,7 @@ public:
     // installed. Prime a reset so the first poll() is guaranteed to connect
     // even if no reset event is ever observed.
     m_bus_events.callback(bus_event::reset);
-    m_ctrl_ep->on_bus_event(hal::ptr<bus_event_callback>(
-      mem::unsafe_assume_static_tag{}, m_bus_events));
-  }
-
-  /**
-   * @brief Detach from the control endpoint's bus events.
-   *
-   * The control endpoint holds a non-owning pointer to this enumerator's event
-   * queue, so it must be removed before the queue is destroyed.
-   */
-  ~enumerator()
-  {
-    m_ctrl_ep->on_bus_event(mem::optional_ptr<bus_event_callback>{});
+    m_subscription = m_ctrl_ep->on_bus_event(m_bus_events);
   }
 
   enumerator(enumerator const&) = delete;
@@ -487,7 +488,7 @@ private:
       return p_buffer.length();
     }
 
-    hal::ptr<control_endpoint> m_ctrl_ep;
+    hal::ref<control_endpoint> m_ctrl_ep;
   };
 
   struct size_eio : endpoint_io
@@ -903,12 +904,14 @@ private:
     write_and_flush(*m_ctrl_ep, payload);
   }
 
-  hal::ptr<control_endpoint> m_ctrl_ep;
-  std::span<hal::ptr<interface>> m_interfaces;
+  hal::ref<control_endpoint> m_ctrl_ep;
+  std::span<hal::ref<interface>> m_interfaces;
   info m_info;
   bus_event_queue m_bus_events;
   u8 m_retry_counter = 0;
   bool m_enumerated = false;
+  // Declared last so it unregisters m_bus_events before anything is destroyed.
+  hal::subscription m_subscription;
 };
 
 /**
@@ -920,63 +923,70 @@ private:
  * making it ideal for embedded systems with static or fixed configurations.
  *
  * The template parameter specifies the exact number of interfaces at compile
- * time, ensuring efficient memory usage with no dynamic allocation. Interfaces
- * are passed to the constructor as forwarding references and are stored in an
- * internal array.
+ * time, ensuring efficient memory usage with no dynamic allocation. The
+ * enumerator stores a reference to each interface in an internal array, so the
+ * interfaces must outlive it.
  *
  * @tparam InterfaceCount The number of interfaces this enumerator will
  * manage.
  *
- * Example usage:
+ * Usage:
  *
- * @code
- * auto usb_cdc = hal::allocate<usb::cdc_acm_interface>(p_allocator, ...);
- * auto usb_hid = hal::allocate<usb::hid_interface>(p_allocator, ...);
- * inplace_enumerator<2> enumerator(ctrl_ep, device_info, usb_cdc, usb_hid);
- * @endcode
+ * ```cpp
+ * // usb_cdc and usb_hid implement hal::usb::interface
+ * hal::usb::inplace_enumerator enumerator(usb1, device_info, usb_cdc, usb_hid);
+ * ```
  */
+/// Holds inplace_enumerator's interface array. It is a base class so the array
+/// is constructed before the enumerator base that refers to it.
+template<usize InterfaceCount>
+struct inplace_interface_storage
+{
+  std::array<hal::ref<interface>, InterfaceCount> m_interface_storage;
+};
+
 export template<usize InterfaceCount>
-class inplace_enumerator : public enumerator
+class inplace_enumerator
+  : private inplace_interface_storage<InterfaceCount>
+  , public enumerator
 {
 public:
   /**
    * @brief Construct an inplace enumerator with interfaces.
    *
    * Initializes the enumerator with a control endpoint, device configuration,
-   * and a variable number of interface objects. All interfaces are forwarded
-   * directly into the enumerator's internal storage array, avoiding the need
-   * for external allocation or management.
+   * and a variable number of interfaces. A reference to each interface is
+   * stored in the enumerator's internal array.
    *
-   * All interface objects must be derived from hal::usb::interface.
-   *
-   * @tparam Interfaces Parameter pack of interface types, all derived from
-   *                    hal::usb::interface
-   * @param p_ctrl_ep Strong pointer to the device's control endpoint
+   * @tparam Interfaces Interface types, all derived from hal::usb::interface
+   * @param p_ctrl_ep The device's control endpoint. Must outlive this
+   * enumerator.
    * @param p_info Configuration information for the USB device
-   * @param p_interfaces Variable number of interface objects to manage.
-   * These objects must be wrapped in a hal::ptr<Interface>.
+   * @param p_interfaces The interfaces to manage. Each must outlive this
+   * enumerator.
+   * @throws hal::subscription_busy - if something else already receives the
+   * control endpoint's bus events
    */
-  template<typename... Interfaces>
-  inplace_enumerator(hal::ptr<control_endpoint> const& p_ctrl_ep,
-                     info p_info,
-                     Interfaces&&... p_interfaces)
-    : enumerator(p_ctrl_ep, p_info, m_interface_storage)
-    , m_interface_storage{ std::forward<Interfaces>(p_interfaces)... }
+  template<std::derived_from<interface>... Interfaces>
+  inplace_enumerator(hal::ref<control_endpoint> p_ctrl_ep
+                     [[clang::lifetimebound]],
+                     info const& p_info,
+                     Interfaces&... p_interfaces [[clang::lifetimebound]])
+    : inplace_interface_storage<InterfaceCount>{ { hal::ref<interface>(
+        p_interfaces)... } }
+    , enumerator(p_ctrl_ep, p_info, this->m_interface_storage)
   {
   }
 
   inplace_enumerator() = delete;
   inplace_enumerator(inplace_enumerator const&) = delete;
   inplace_enumerator& operator=(inplace_enumerator const&) = delete;
-  inplace_enumerator(inplace_enumerator&&) noexcept = default;
-  inplace_enumerator& operator=(inplace_enumerator&&) noexcept = default;
-
-private:
-  std::array<hal::ptr<hal::usb::interface>, InterfaceCount> m_interface_storage;
+  inplace_enumerator(inplace_enumerator&&) = delete;
+  inplace_enumerator& operator=(inplace_enumerator&&) = delete;
 };
 
 export template<typename... Interfaces>
-inplace_enumerator(hal::ptr<control_endpoint> const&, info, Interfaces&&...)
+inplace_enumerator(hal::ref<control_endpoint>, info const&, Interfaces&...)
   -> inplace_enumerator<sizeof...(Interfaces)>;
 
 }  // namespace hal::usb::inline v1

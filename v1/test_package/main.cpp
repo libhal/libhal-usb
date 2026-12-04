@@ -12,9 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-#include <print>
-#include <string_view>
+import std;
 
 import hal;
 import hal.usb;
@@ -26,7 +24,7 @@ public:
   ~stub_control_endpoint() = default;
 
   hal::usize m_connect_calls = 0;
-  mem::optional_ptr<hal::usb::bus_event_callback> m_bus_event_callback;
+  hal::usb::bus_event_callback* m_bus_event_callback = nullptr;
 
 private:
   [[nodiscard]] hal::usb::endpoint_info driver_info() const override
@@ -60,11 +58,15 @@ private:
     return 0;
   }
 
-  void driver_on_bus_event(
-    mem::optional_ptr<hal::usb::bus_event_callback> const& p_callback) override
+  void driver_on_bus_event(hal::usb::bus_event_callback& p_callback) override
   {
     // A real driver stores this and invokes it from its USB interrupt.
-    m_bus_event_callback = p_callback;
+    m_bus_event_callback = &p_callback;
+  }
+
+  void driver_clear_bus_event() noexcept override
+  {
+    m_bus_event_callback = nullptr;
   }
 
   void driver_remote_wakeup_enable(bool) override
@@ -82,6 +84,7 @@ private:
 
   [[nodiscard]] hal::usb::lpm_support driver_supports_lpm() override
   {
+    return {};
   }
 };
 
@@ -121,11 +124,6 @@ int main()
   stub_control_endpoint control_endpoint;
   stub_interface interface;
 
-  hal::ptr<hal::usb::control_endpoint> const control_endpoint_ptr(
-    mem::unsafe_assume_static_tag{}, control_endpoint);
-  hal::ptr<hal::usb::interface> const interface_ptr(
-    mem::unsafe_assume_static_tag{}, interface);
-
   hal::usb::info const device_info{
     .manufacturer = u"libhal",
     .product = u"libhal-usb test_package",
@@ -135,7 +133,7 @@ int main()
   };
 
   hal::usb::inplace_enumerator enumerator(
-    control_endpoint_ptr, device_info, interface_ptr);
+    control_endpoint, device_info, interface);
 
   enumerator.poll();
 

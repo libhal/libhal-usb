@@ -12,11 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-#include <memory_resource>
-#include <span>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.usb;
@@ -147,10 +145,8 @@ void configuration_test()
   "[success] configuration"_test = []() {
     // Setup
     using namespace std::string_view_literals;
-    std::array<std::byte, 512> buffer{};
-    std::pmr::monotonic_buffer_resource resource(buffer.data(), buffer.size());
-    hal::allocator const alloc(&resource);
-    auto iface = hal::allocate<hal::usb::test::mock_interface>(alloc);
+    hal::usb::test::mock_interface iface;
+    std::array<hal::ref<hal::usb::interface>, 1> interfaces{ iface };
 
     // Exercise
     hal::usb::configuration config(
@@ -158,9 +154,8 @@ void configuration_test()
         .name = u"Config 1"sv,
         .attributes = { /* self_powered */ true, /* remote_wakeup */ false },
         .max_power = 100,
-        .allocator = alloc,
       },
-      iface);
+      interfaces);
 
     // Verify
     expect(that % 1 == config.interfaces().size());

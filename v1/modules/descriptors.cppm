@@ -12,17 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <array>
-#include <concepts>
-#include <memory_resource>
-#include <span>
-#include <string_view>
-#include <type_traits>
-#include <vector>
-
 export module hal.usb:descriptors;
+
+import std;
 
 import hal;
 
@@ -236,17 +228,19 @@ public:
     std::u16string_view name;
     bitmap attributes;
     u8 max_power;
-    hal::allocator allocator;
   };
 
-  template<usb_interface_concept... Interfaces>
+  /**
+   * @param p_info - configuration descriptor info
+   * @param p_interfaces - the configuration's interfaces. The array behind
+   * this span and every interface in it must outlive this object.
+   */
   constexpr configuration(configuration_info p_info,
-                          hal::ptr<Interfaces>... p_interfaces)
+                          std::span<hal::ref<interface>> p_interfaces
+                          [[clang::lifetimebound]])
     : name(p_info.name)
-    , m_interfaces(p_info.allocator)
+    , m_interfaces(p_interfaces)
   {
-    m_interfaces.reserve(sizeof...(p_interfaces));
-    (m_interfaces.push_back(p_interfaces), ...);
     u8 idx = 0;
 
     // Anything marked with 0 is to be populated at enumeration time
@@ -279,7 +273,7 @@ public:
     return m_packed_arr[6];
   }
 
-  [[nodiscard]] constexpr std::span<hal::ptr<interface>> interfaces()
+  [[nodiscard]] constexpr std::span<hal::ref<interface>> interfaces()
   {
     return m_interfaces;
   }
@@ -325,11 +319,7 @@ private:
     m_packed_arr[4] = p_index;
   }
 
-  // TODO(#??): Switch to hal::allocated_buffer<hal::ptr<interface>> once it
-  // lands in libhal core (see CLAUDE.md's memory-ownership guidance). The
-  // interface count is fixed at construction and never grows afterward, so
-  // std::pmr::vector's extra capacity word is wasted here.
-  std::pmr::vector<hal::ptr<interface>> m_interfaces;
+  std::span<hal::ref<interface>> m_interfaces;
   std::array<hal::byte, 7> m_packed_arr;
 };
 

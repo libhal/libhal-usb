@@ -12,12 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <array>
-#include <span>
-
 export module test_util;
+
+import std;
 
 import hal;
 import hal.util;
@@ -49,14 +46,14 @@ public:
 
   void queue_event(hal::usb::bus_event p_event)
   {
-    if (m_bus_event_callback.has_value()) {
-      m_bus_event_callback.value()->callback(p_event);
+    if (m_bus_event_callback != nullptr) {
+      m_bus_event_callback->callback(p_event);
     }
   }
 
   [[nodiscard]] bool has_bus_event_callback() const
   {
-    return m_bus_event_callback.has_value();
+    return m_bus_event_callback != nullptr;
   }
 
   void reset_write_log()
@@ -114,7 +111,7 @@ private:
   {
     ++m_write_call_count;
     m_last_write_was_zlp = (p_data.length() == 0);
-    for (auto chunk : p_data) {
+    for (auto chunk : p_data.spans()) {
       for (auto b : chunk) {
         if (m_write_length < m_write_log.size()) {
           m_write_log[m_write_length++] = b;
@@ -126,7 +123,7 @@ private:
   hal::usize driver_read(mem::scatter_span<hal::byte> p_buffer) override
   {
     hal::usize written = 0;
-    for (auto chunk : p_buffer) {
+    for (auto chunk : p_buffer.spans()) {
       for (auto& b : chunk) {
         if (written >= m_read_available) {
           return written;
@@ -138,11 +135,18 @@ private:
     return written;
   }
 
-  void driver_on_bus_event(
-    mem::optional_ptr<hal::usb::bus_event_callback> const& p_callback) override
+  void driver_on_bus_event(hal::usb::bus_event_callback& p_callback) override
   {
+    if (m_bus_event_callback != nullptr) {
+      throw hal::subscription_busy(this);
+    }
     ++m_bus_event_calls;
-    m_bus_event_callback = p_callback;
+    m_bus_event_callback = &p_callback;
+  }
+
+  void driver_clear_bus_event() noexcept override
+  {
+    m_bus_event_callback = nullptr;
   }
 
   void driver_remote_wakeup_enable(bool p_enabled) override
@@ -169,7 +173,7 @@ private:
   hal::usize m_read_available = 0;
   std::array<hal::byte, 256> m_write_log{};
   hal::usize m_write_length = 0;
-  mem::optional_ptr<hal::usb::bus_event_callback> m_bus_event_callback;
+  hal::usb::bus_event_callback* m_bus_event_callback = nullptr;
 };
 
 /**

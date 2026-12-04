@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-cmake_minimum_required(VERSION 4.0)
+cmake_minimum_required(VERSION 4.5)
 
 # TODO(kammce): remove line below
 set(LIBHAL_ENABLE_CLANG_TIDY OFF)

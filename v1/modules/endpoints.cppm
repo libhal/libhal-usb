@@ -22,73 +22,88 @@ import hal;
 namespace hal::usb::inline v1 {
 
 export void write(control_endpoint& p_endpoint,
-                  mem::scatter_span<hal::byte const> p_data_out)
+                  mem::scatter_span<hal::byte const> p_data_out,
+                  time_duration p_time_limit)
 {
-  p_endpoint.write(p_data_out);
+  p_endpoint.write(p_data_out, p_time_limit);
 }
 
 export void write_and_flush(control_endpoint& p_endpoint,
-                            mem::scatter_span<hal::byte const> p_data_out)
+                            mem::scatter_span<hal::byte const> p_data_out,
+                            time_duration p_time_limit)
 {
-  p_endpoint.write(p_data_out);
-  p_endpoint.write({});
+  p_endpoint.write(p_data_out, p_time_limit);
+  p_endpoint.write({}, p_time_limit);
 }
 
 export void write(control_endpoint& p_endpoint,
-                  std::span<hal::byte const> p_data_out)
+                  std::span<hal::byte const> p_data_out,
+                  time_duration p_time_limit)
 {
-  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out });
+  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out },
+                   p_time_limit);
 }
 
 export void write_and_flush(control_endpoint& p_endpoint,
-                            std::span<hal::byte const> p_data_out)
+                            std::span<hal::byte const> p_data_out,
+                            time_duration p_time_limit)
 {
-  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out });
-  p_endpoint.write({});
+  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out },
+                   p_time_limit);
+  p_endpoint.write({}, p_time_limit);
 }
 
 export void write(in_endpoint& p_endpoint,
-                  mem::scatter_span<hal::byte const> p_data_out)
+                  mem::scatter_span<hal::byte const> p_data_out,
+                  time_duration p_time_limit)
 {
-  p_endpoint.write(p_data_out);
+  p_endpoint.write(p_data_out, p_time_limit);
 }
 
 export void write_and_flush(in_endpoint& p_endpoint,
-                            mem::scatter_span<hal::byte const> p_data_out)
+                            mem::scatter_span<hal::byte const> p_data_out,
+                            time_duration p_time_limit)
 {
-  p_endpoint.write(p_data_out);
-  p_endpoint.write({});
+  p_endpoint.write(p_data_out, p_time_limit);
+  p_endpoint.write({}, p_time_limit);
 }
 
 export void write(in_endpoint& p_endpoint,
-                  std::span<hal::byte const> p_data_out)
+                  std::span<hal::byte const> p_data_out,
+                  time_duration p_time_limit)
 {
-  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out });
+  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out },
+                   p_time_limit);
 }
 
 export void write_and_flush(in_endpoint& p_endpoint,
-                            std::span<hal::byte const> p_data_out)
+                            std::span<hal::byte const> p_data_out,
+                            time_duration p_time_limit)
 {
-  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out });
-  p_endpoint.write({});
+  p_endpoint.write(mem::scatter_span<hal::byte const>{ p_data_out },
+                   p_time_limit);
+  p_endpoint.write({}, p_time_limit);
 }
 
-export void write(in_endpoint& p_endpoint, mem::spanable auto... p_data_out)
+export void write(in_endpoint& p_endpoint,
+                  time_duration p_time_limit,
+                  mem::spanable auto... p_data_out)
 {
   mem::scatter_array<hal::byte const, sizeof...(p_data_out)> const data{
     p_data_out...
   };
-  p_endpoint.write(data);
+  p_endpoint.write(data, p_time_limit);
 }
 
 export void write_and_flush(in_endpoint& p_endpoint,
+                            time_duration p_time_limit,
                             mem::spanable auto... p_data_out)
 {
   mem::scatter_array<hal::byte const, sizeof...(p_data_out)> const data{
     p_data_out...
   };
-  p_endpoint.write(data);
-  p_endpoint.write({});
+  p_endpoint.write(data, p_time_limit);
+  p_endpoint.write({}, p_time_limit);
 }
 
 export hal::usize read(out_endpoint& p_endpoint,

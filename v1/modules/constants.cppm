@@ -29,7 +29,8 @@ constexpr byte standard_request_size = 8;
 
 // Maybe move these enum classes into the constants namespace
 // Assigned by USB-IF
-export enum class class_code : hal::byte {
+export enum class class_code : hal::byte
+{
   use_interface_descriptor =
     0x00,               // Use class information in the Interface Descriptors
   audio = 0x01,         // Audio device class
@@ -58,7 +59,8 @@ export enum class class_code : hal::byte {
   vendor_specific = 0xFF        // Vendor Specific
 };
 
-export enum class transfer_type : hal::byte {
+export enum class transfer_type : hal::byte
+{
   control = 0x00,
   isochronous = 0x01,
   bulk = 0x02,
@@ -66,7 +68,8 @@ export enum class transfer_type : hal::byte {
 };
 
 // Default types
-export enum class descriptor_type : hal::byte {
+export enum class descriptor_type : hal::byte
+{
   device = 0x1,
   configuration = 0x2,
   string = 0x3,

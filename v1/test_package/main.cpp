@@ -49,7 +49,8 @@ private:
   {
   }
 
-  void driver_write(mem::scatter_span<hal::byte const>) override
+  void driver_write(mem::scatter_span<hal::byte const>,
+                    hal::time_duration) override
   {
   }
 

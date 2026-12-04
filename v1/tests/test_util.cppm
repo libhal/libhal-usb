@@ -60,6 +60,7 @@ public:
   {
     m_write_length = 0;
     m_write_call_count = 0;
+    m_last_time_limit = {};
     m_last_write_was_zlp = false;
   }
 
@@ -78,6 +79,7 @@ public:
   hal::usb::lpm_support m_lpm{};
   hal::usize m_bus_event_calls = 0;
   hal::usize m_write_call_count = 0;
+  hal::time_duration m_last_time_limit{};
   bool m_last_write_was_zlp = false;
 
 private:
@@ -107,9 +109,11 @@ private:
     m_address = p_address;
   }
 
-  void driver_write(mem::scatter_span<hal::byte const> p_data) override
+  void driver_write(mem::scatter_span<hal::byte const> p_data,
+                    hal::time_duration p_time_limit) override
   {
     ++m_write_call_count;
+    m_last_time_limit = p_time_limit;
     m_last_write_was_zlp = (p_data.length() == 0);
     for (auto chunk : p_data.spans()) {
       for (auto b : chunk) {

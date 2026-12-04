@@ -201,6 +201,18 @@ export struct info
    * Default: false
    */
   bool remote_wakeup = false;
+
+  /**
+   * @brief How long a control endpoint write may wait for the host to take
+   * each packet
+   *
+   * The host asks for a control transfer's data right after it sends the
+   * request, so a write only waits this long if the host has stopped asking.
+   * Then `poll()` throws `hal::timed_out`.
+   *
+   * Default: 50 ms
+   */
+  time_duration control_write_time_limit = std::chrono::milliseconds(50);
 };
 
 /**
@@ -472,6 +484,7 @@ private:
 
     enumerator_eio(enumerator& p_en)
       : m_ctrl_ep(p_en.m_ctrl_ep)
+      , m_time_limit(p_en.m_info.control_write_time_limit)
     {
     }
 
@@ -484,11 +497,12 @@ private:
     {
       // TODO(#99): Add code to limit the amount of data transmitted and
       // return the amount actually written.
-      m_ctrl_ep->write(p_buffer);
+      m_ctrl_ep->write(p_buffer, m_time_limit);
       return p_buffer.length();
     }
 
     hal::ref<control_endpoint> m_ctrl_ep;
+    time_duration m_time_limit;
   };
 
   struct size_eio : endpoint_io
@@ -558,7 +572,7 @@ private:
       send_error_to_host();
     }
 
-    m_ctrl_ep->write({});
+    m_ctrl_ep->write({}, m_info.control_write_time_limit);
   }
 
   void send_error_to_host()
@@ -578,8 +592,9 @@ private:
     auto const request = determine_standard_request(p_request);
     switch (request) {
       case standard_request_types::set_address: {
-        m_ctrl_ep->write({});  // ZLP must precede the
-                               // address change
+        m_ctrl_ep->write(
+          {}, m_info.control_write_time_limit);  // ZLP must precede the
+                                                 // address change
         m_ctrl_ep->set_address(p_request.value_bytes()[0]);
         return;
       }
@@ -591,14 +606,16 @@ private:
 
       case standard_request_types::get_configuration: {
         auto const payload = std::to_array<byte const, 1>({ 1 });
-        write_and_flush(*m_ctrl_ep, std::span<byte const>(payload));
+        write_and_flush(*m_ctrl_ep,
+                        std::span<byte const>(payload),
+                        m_info.control_write_time_limit);
         break;
       }
 
       case standard_request_types::set_configuration: {
         m_enumerated = true;
         pass_host_event_to_interfaces(hal::usb::host_event::enumerated);
-        m_ctrl_ep->write({});
+        m_ctrl_ep->write({}, m_info.control_write_time_limit);
         break;
       }
 
@@ -607,7 +624,9 @@ private:
         byte const status =
           static_cast<byte>((m_info.self_powered << 0) | (wakeup_granted << 1));
         auto const payload = std::to_array<byte const, 2>({ status, 0 });
-        write_and_flush(*m_ctrl_ep, std::span<byte const>(payload));
+        write_and_flush(*m_ctrl_ep,
+                        std::span<byte const>(payload),
+                        m_info.control_write_time_limit);
         break;
       }
 
@@ -615,7 +634,7 @@ private:
         auto const value = static_cast<feature>(p_request.value());
         if (value == feature::device_remote_wakeup) {
           m_ctrl_ep->remote_wakeup_enable(false);
-          m_ctrl_ep->write({});
+          m_ctrl_ep->write({}, m_info.control_write_time_limit);
           break;
         }
         m_ctrl_ep->stall(true);
@@ -627,7 +646,7 @@ private:
         if (value == feature::device_remote_wakeup and m_info.remote_wakeup and
             lpm.remote_wakeup_supported()) {
           m_ctrl_ep->remote_wakeup_enable(true);
-          m_ctrl_ep->write({});
+          m_ctrl_ep->write({}, m_info.control_write_time_limit);
           break;
         }
         m_ctrl_ep->stall(true);
@@ -790,7 +809,7 @@ private:
         auto const length =
           std::min<usize>(p_request.length(), descriptor.size());
         auto const payload = std::span(descriptor).first(length);
-        write_and_flush(*m_ctrl_ep, payload);
+        write_and_flush(*m_ctrl_ep, payload, m_info.control_write_time_limit);
         break;
       }
 
@@ -800,10 +819,11 @@ private:
         auto const length =
           std::min<usize>(p_request.length(), descriptor.size());
         auto const payload = std::span(descriptor).first(length);
-        write(*m_ctrl_ep, payload);
+        write(*m_ctrl_ep, payload, m_info.control_write_time_limit);
 
         if (p_request.length() <= constants::configuration_descriptor_size) {
-          m_ctrl_ep->write({});  // ZLP to finish
+          m_ctrl_ep->write({},
+                           m_info.control_write_time_limit);  // ZLP to finish
           return;
         }
 
@@ -819,7 +839,7 @@ private:
           }
         }
 
-        m_ctrl_ep->write({});  // ZLP to finish
+        m_ctrl_ep->write({}, m_info.control_write_time_limit);  // ZLP to finish
         break;
       }
 
@@ -860,7 +880,8 @@ private:
         });
         auto const payload_length = std::min<usize>(length, payload.size());
         auto const payload_span = std::span(payload).first(payload_length);
-        write_and_flush(*m_ctrl_ep, payload_span);
+        write_and_flush(
+          *m_ctrl_ep, payload_span, m_info.control_write_time_limit);
         return;
       }
       case manufacturer_index: {
@@ -879,7 +900,7 @@ private:
         enumerator_eio endpoint(*this);
         for (auto const& iface : m_interfaces) {
           if (iface->write_string_descriptor(target, endpoint) == true) {
-            m_ctrl_ep->write({});
+            m_ctrl_ep->write({}, m_info.control_write_time_limit);
             return;
           }
         }
@@ -901,7 +922,7 @@ private:
     mem::scatter_array<hal::byte const, 2> full{ header, string_view_as_bytes };
     auto const payload = full.sub_scatter_span({ .count = p_max_length });
 
-    write_and_flush(*m_ctrl_ep, payload);
+    write_and_flush(*m_ctrl_ep, payload, m_info.control_write_time_limit);
   }
 
   hal::ref<control_endpoint> m_ctrl_ep;

@@ -27,6 +27,7 @@ struct test_in_endpoint : public hal::usb::in_endpoint
   std::array<hal::byte, 64> m_written{};
   hal::usize m_written_length = 0;
   hal::usize m_write_calls = 0;
+  hal::time_duration m_last_time_limit{};
   bool m_last_write_was_zlp = false;
 
   [[nodiscard]] std::span<hal::byte const> written() const
@@ -48,9 +49,11 @@ private:
   {
   }
 
-  void driver_write(mem::scatter_span<hal::byte const> p_data) override
+  void driver_write(mem::scatter_span<hal::byte const> p_data,
+                    hal::time_duration p_time_limit) override
   {
     ++m_write_calls;
+    m_last_time_limit = p_time_limit;
     m_last_write_was_zlp = (p_data.length() == 0);
     for (auto chunk : p_data.spans()) {
       for (auto b : chunk) {
@@ -116,6 +119,7 @@ private:
 void control_endpoint_write_test()
 {
   using namespace boost::ut;
+  using namespace std::chrono_literals;
 
   "[success] write(control_endpoint&, scatter_span)"_test = []() {
     // Setup
@@ -123,10 +127,11 @@ void control_endpoint_write_test()
     std::array<hal::byte, 3> const data{ 1, 2, 3 };
 
     // Exercise
-    hal::usb::write(endpoint, mem::scatter_span<hal::byte const>{ data });
+    hal::usb::write(endpoint, mem::scatter_span<hal::byte const>{ data }, 7ms);
 
     // Verify
     expect(that % 1 == endpoint.m_write_call_count);
+    expect(7ms == endpoint.m_last_time_limit);
     expect(not endpoint.m_last_write_was_zlp);
     expect(that % 3 == endpoint.written().size());
   };
@@ -137,7 +142,7 @@ void control_endpoint_write_test()
     std::array<hal::byte, 2> const data{ 9, 8 };
 
     // Exercise
-    hal::usb::write_and_flush(endpoint, std::span<hal::byte const>(data));
+    hal::usb::write_and_flush(endpoint, std::span<hal::byte const>(data), 7ms);
 
     // Verify
     expect(that % 2 == endpoint.m_write_call_count);
@@ -149,6 +154,7 @@ void control_endpoint_write_test()
 void in_endpoint_write_test()
 {
   using namespace boost::ut;
+  using namespace std::chrono_literals;
 
   "[success] write(in_endpoint&, scatter_span)"_test = []() {
     // Setup
@@ -156,10 +162,11 @@ void in_endpoint_write_test()
     std::array<hal::byte, 4> const data{ 1, 2, 3, 4 };
 
     // Exercise
-    hal::usb::write(endpoint, mem::scatter_span<hal::byte const>{ data });
+    hal::usb::write(endpoint, mem::scatter_span<hal::byte const>{ data }, 7ms);
 
     // Verify
     expect(that % 1 == endpoint.m_write_calls);
+    expect(7ms == endpoint.m_last_time_limit);
     expect(not endpoint.m_last_write_was_zlp);
     expect(that % 4 == endpoint.written().size());
   };
@@ -170,7 +177,7 @@ void in_endpoint_write_test()
     std::array<hal::byte, 2> const data{ 5, 6 };
 
     // Exercise
-    hal::usb::write_and_flush(endpoint, std::span<hal::byte const>(data));
+    hal::usb::write_and_flush(endpoint, std::span<hal::byte const>(data), 7ms);
 
     // Verify
     expect(that % 2 == endpoint.m_write_calls);
@@ -184,7 +191,7 @@ void in_endpoint_write_test()
     std::array<hal::byte, 3> const body{ 1, 2, 3 };
 
     // Exercise
-    hal::usb::write(endpoint, header, body);
+    hal::usb::write(endpoint, 7ms, header, body);
 
     // Verify
     expect(that % 1 == endpoint.m_write_calls);

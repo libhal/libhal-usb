@@ -33,7 +33,8 @@ struct test_rig
             .vendor_id = 0x1234,
             .product_id = 0x5678,
             .retry_max = p_retry_max,
-            .remote_wakeup = true }
+            .remote_wakeup = true,
+            .control_write_time_limit = std::chrono::milliseconds(20) }
   {
   }
 
@@ -203,6 +204,7 @@ void get_descriptor_test()
       expect(hal::byte{ 0x34 } == response[8]);  // idVendor low byte
       expect(hal::byte{ 0x12 } == response[9]);  // idVendor high byte
       expect(rig.ctrl_ep.m_last_write_was_zlp);
+      expect(std::chrono::milliseconds(20) == rig.ctrl_ep.m_last_time_limit);
     };
 }
 

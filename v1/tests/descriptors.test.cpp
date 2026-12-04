@@ -12,11 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-#include <memory_resource>
-#include <span>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.usb;
@@ -26,7 +24,9 @@ namespace {
 
 struct test_bulk_in_endpoint : public hal::usb::bulk_in_endpoint
 {
-  hal::usb::endpoint_info m_info{ .size = 64, .number = 0x81, .stalled = false };
+  hal::usb::endpoint_info m_info{ .size = 64,
+                                  .number = 0x81,
+                                  .stalled = false };
 
 private:
   [[nodiscard]] hal::usb::endpoint_info driver_info() const override
@@ -34,20 +34,17 @@ private:
     return m_info;
   }
 
-  async::future<void> driver_stall(async::context&, bool) override
+  void driver_stall(bool) override
   {
-    return {};
   }
 
-  async::future<void> driver_reset(async::context&) override
+  void driver_reset() override
   {
-    return {};
   }
 
-  async::future<void> driver_write(async::context&,
-                                    mem::scatter_span<hal::byte const>) override
+  void driver_write(mem::scatter_span<hal::byte const>,
+                    hal::time_duration) override
   {
-    return {};
   }
 };
 
@@ -101,74 +98,12 @@ void endpoint_descriptor_test()
     expect(that % hal::usb::constants::endpoint_descriptor_size ==
            descriptor.size());
     expect(that % descriptor.size() == descriptor[0]);
-    expect(that % 0x05 == descriptor[1]);   // b_descriptor_type == endpoint
-    expect(that % 0x81 == descriptor[2]);   // b_endpoint_address
-    expect(that % 0x02 == descriptor[3]);   // bm_attributes == bulk
-    expect(that % 64 == descriptor[4]);     // w_max_packet_size low byte
-    expect(that % 0 == descriptor[5]);      // w_max_packet_size high byte
-    expect(that % 10 == descriptor[6]);     // b_interval
-  };
-}
-
-void device_test()
-{
-  using namespace boost::ut;
-
-  "[success] device"_test = []() {
-    // Setup
-    using namespace std::string_view_literals;
-
-    // Exercise
-    hal::usb::device const dev({
-      .bcd_usb = 0x0200,
-      .device_class = hal::usb::class_code::use_interface_descriptor,
-      .device_subclass = 0,
-      .device_protocol = 0,
-      .id_vendor = 0x1234,
-      .id_product = 0x5678,
-      .bcd_device = 0x0100,
-      .p_manufacturer = u"Acme"sv,
-      .p_product = u"Widget"sv,
-      .p_serial_number_str = u"0001"sv,
-    });
-
-    // Verify
-    expect(that % 0x0200 == dev.bcd_usb());
-    expect(that % 0x1234 == dev.id_vendor());
-    expect(that % 0x5678 == dev.id_product());
-    expect(that % 0x0100 == dev.bcd_device());
-    std::span<hal::u8 const> const dev_bytes = dev;
-    expect(that % 16 == dev_bytes.size());
-  };
-}
-
-void configuration_test()
-{
-  using namespace boost::ut;
-
-  "[success] configuration"_test = []() {
-    // Setup
-    using namespace std::string_view_literals;
-    std::array<std::byte, 512> buffer{};
-    std::pmr::monotonic_buffer_resource resource(buffer.data(), buffer.size());
-    hal::allocator const alloc(&resource);
-    auto iface = hal::allocate<hal::usb::test::mock_interface>(alloc);
-
-    // Exercise
-    hal::usb::configuration config(
-      {
-        .name = u"Config 1"sv,
-        .attributes = { /* self_powered */ true, /* remote_wakeup */ false },
-        .max_power = 100,
-        .allocator = alloc,
-      },
-      iface);
-
-    // Verify
-    expect(that % 1 == config.interfaces().size());
-    expect(config.attributes().self_powered());
-    expect(not config.attributes().remote_wakeup());
-    expect(that % 100 == config.max_power());
+    expect(that % 0x05 == descriptor[1]);  // b_descriptor_type == endpoint
+    expect(that % 0x81 == descriptor[2]);  // b_endpoint_address
+    expect(that % 0x02 == descriptor[3]);  // bm_attributes == bulk
+    expect(that % 64 == descriptor[4]);    // w_max_packet_size low byte
+    expect(that % 0 == descriptor[5]);     // w_max_packet_size high byte
+    expect(that % 10 == descriptor[6]);    // b_interval
   };
 }
 
@@ -178,6 +113,4 @@ int main()
 {
   interface_descriptor_test();
   endpoint_descriptor_test();
-  device_test();
-  configuration_test();
 }

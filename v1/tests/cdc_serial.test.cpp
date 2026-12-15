@@ -162,10 +162,10 @@ struct test_rig
 {
   test_rig()
   {
-    std::ignore = port.write_descriptors({ .interface = 0, .string = 4 }, io);
+    std::ignore = cdc.write_descriptors({ .interface = 0, .string = 4 }, io);
     io.m_to_host.clear();
-    port.handle_host_event(hal::usb::host_event::reset);
-    port.handle_host_event(hal::usb::host_event::enumerated);
+    cdc.handle_host_event(hal::usb::host_event::reset);
+    cdc.handle_host_event(hal::usb::host_event::enumerated);
   }
 
   // Each reading of the clock is 1 microsecond after the last
@@ -183,11 +183,12 @@ struct test_rig
     status_in{};
   fake_endpoint_io io{};
   std::array<hal::byte, 8> receive_buffer{};
-  hal::usb::cdc_serial port{ clock,
-                             data_out,
-                             data_in,
-                             status_in,
-                             receive_buffer };
+  hal::usb::cdc_serial cdc{ clock,
+                            data_out,
+                            data_in,
+                            status_in,
+                            receive_buffer };
+  hal::usb::cdc_serial::port port{ cdc };
 };
 
 constexpr hal::u64 ticks(hal::time_duration p_duration)
@@ -300,7 +301,7 @@ void write_test()
     rig.data_in.m_host_reads = true;
 
     // Exercise
-    expect(rig.port.handle_request(set_control_line_state(1), rig.io));
+    expect(rig.cdc.handle_request(set_control_line_state(1), rig.io));
     hal::write(rig.port, "b");
 
     // Verify
@@ -326,19 +327,19 @@ void write_test()
   "write() drops data unless the host has configured the device"_test = []() {
     // Setup
     test_rig rig;
-    rig.port.handle_host_event(hal::usb::host_event::reset);
+    rig.cdc.handle_host_event(hal::usb::host_event::reset);
 
     // Exercise + Verify
     hal::write(rig.port, "a");
     expect(that % 0 == rig.data_in.m_writes);
 
     // Exercise + Verify: a resume before enumeration changes nothing
-    rig.port.handle_host_event(hal::usb::host_event::resume);
+    rig.cdc.handle_host_event(hal::usb::host_event::resume);
     hal::write(rig.port, "b");
     expect(that % 0 == rig.data_in.m_writes);
 
     // Exercise + Verify
-    rig.port.handle_host_event(hal::usb::host_event::enumerated);
+    rig.cdc.handle_host_event(hal::usb::host_event::enumerated);
     hal::write(rig.port, "c");
     expect(that % 1 == rig.data_in.m_to_host.size());
   };
@@ -348,17 +349,17 @@ void write_test()
     test_rig rig;
 
     // Exercise + Verify
-    rig.port.handle_host_event(hal::usb::host_event::suspend_without_wakeup);
+    rig.cdc.handle_host_event(hal::usb::host_event::suspend_without_wakeup);
     hal::write(rig.port, "a");
     expect(that % 0 == rig.data_in.m_writes);
 
     // Exercise + Verify
-    rig.port.handle_host_event(hal::usb::host_event::resume);
+    rig.cdc.handle_host_event(hal::usb::host_event::resume);
     hal::write(rig.port, "b");
     expect(that % 1 == rig.data_in.m_to_host.size());
 
     // Exercise + Verify
-    rig.port.handle_host_event(hal::usb::host_event::suspend_with_wakeup);
+    rig.cdc.handle_host_event(hal::usb::host_event::suspend_with_wakeup);
     hal::write(rig.port, "c");
     expect(that % 2 == rig.data_in.m_to_host.size());
   };
@@ -442,7 +443,7 @@ void request_test()
     test_rig rig;
 
     // Exercise
-    auto const coding = rig.port.line_coding();
+    auto const coding = rig.cdc.line_coding();
 
     // Verify
     expect(that % 115200U == coding.baud_rate());
@@ -460,11 +461,11 @@ void request_test()
     rig.io.m_bytes_per_read = 3;
 
     // Exercise
-    bool const handled = rig.port.handle_request(set_line_coding(), rig.io);
+    bool const handled = rig.cdc.handle_request(set_line_coding(), rig.io);
 
     // Verify
     expect(handled);
-    auto const coding = rig.port.line_coding();
+    auto const coding = rig.cdc.line_coding();
     expect(that % 1'000'000U == coding.baud_rate());
     expect(hal::usb::cdc_line_coding::stop_bits_type::two ==
            coding.stop_bits());
@@ -480,11 +481,11 @@ void request_test()
       auto const start = rig.now;
 
       // Exercise
-      bool const handled = rig.port.handle_request(set_line_coding(), rig.io);
+      bool const handled = rig.cdc.handle_request(set_line_coding(), rig.io);
 
       // Verify
       expect(not handled);
-      expect(that % 115200U == rig.port.line_coding().baud_rate());
+      expect(that % 115200U == rig.cdc.line_coding().baud_rate());
       expect(that % (rig.now - start) >= ticks(10ms));
       expect(that % (rig.now - start) < ticks(11ms));
     };
@@ -494,35 +495,35 @@ void request_test()
     test_rig rig;
 
     // Exercise + Verify
-    expect(rig.port.handle_request(get_line_coding(), rig.io));
+    expect(rig.cdc.handle_request(get_line_coding(), rig.io));
     expect(that % 7 == rig.io.m_to_host.size());
-    expect(std::ranges::equal(rig.port.line_coding().raw, rig.io.m_to_host));
+    expect(std::ranges::equal(rig.cdc.line_coding().raw, rig.io.m_to_host));
 
     // Exercise + Verify
     rig.io.m_to_host.clear();
-    expect(rig.port.handle_request(get_line_coding(4), rig.io));
+    expect(rig.cdc.handle_request(get_line_coding(4), rig.io));
     expect(that % 4 == rig.io.m_to_host.size());
   };
 
   "SET_CONTROL_LINE_STATE sets DTR and RTS until a reset"_test = []() {
     // Setup
     test_rig rig;
-    expect(not rig.port.control_lines().dtr());
-    expect(not rig.port.control_lines().rts());
+    expect(not rig.cdc.control_lines().dtr());
+    expect(not rig.cdc.control_lines().rts());
 
     // Exercise + Verify
-    expect(rig.port.handle_request(set_control_line_state(0b01), rig.io));
-    expect(rig.port.control_lines().dtr());
-    expect(not rig.port.control_lines().rts());
+    expect(rig.cdc.handle_request(set_control_line_state(0b01), rig.io));
+    expect(rig.cdc.control_lines().dtr());
+    expect(not rig.cdc.control_lines().rts());
 
     // Exercise + Verify
-    expect(rig.port.handle_request(set_control_line_state(0b10), rig.io));
-    expect(not rig.port.control_lines().dtr());
-    expect(rig.port.control_lines().rts());
+    expect(rig.cdc.handle_request(set_control_line_state(0b10), rig.io));
+    expect(not rig.cdc.control_lines().dtr());
+    expect(rig.cdc.control_lines().rts());
 
     // Exercise + Verify
-    rig.port.handle_host_event(hal::usb::host_event::reset);
-    expect(hal::usb::cdc_control_lines{} == rig.port.control_lines());
+    rig.cdc.handle_host_event(hal::usb::host_event::reset);
+    expect(hal::usb::cdc_control_lines{} == rig.cdc.control_lines());
   };
 
   "Clearing a halt resets only the endpoint it names"_test = []() {
@@ -533,14 +534,14 @@ void request_test()
     auto const status_resets = rig.status_in.m_resets;
 
     // Exercise + Verify
-    expect(rig.port.handle_request(clear_halt(data_in_address), rig.io));
+    expect(rig.cdc.handle_request(clear_halt(data_in_address), rig.io));
     expect(that % out_resets == rig.data_out.m_resets);
     expect(that % (in_resets + 1) == rig.data_in.m_resets);
     expect(that % status_resets == rig.status_in.m_resets);
 
     // Exercise + Verify
-    expect(rig.port.handle_request(clear_halt(data_out_address), rig.io));
-    expect(rig.port.handle_request(clear_halt(status_in_address), rig.io));
+    expect(rig.cdc.handle_request(clear_halt(data_out_address), rig.io));
+    expect(rig.cdc.handle_request(clear_halt(status_in_address), rig.io));
     expect(that % (out_resets + 1) == rig.data_out.m_resets);
     expect(that % (status_resets + 1) == rig.status_in.m_resets);
   };
@@ -552,15 +553,15 @@ void request_test()
     vendor.raw_request_bytes[0] = 0x41;
 
     // Exercise + Verify
-    expect(not rig.port.handle_request(clear_halt(0x84), rig.io));
-    expect(not rig.port.handle_request(clear_halt(data_in_address, 1), rig.io));
-    expect(not rig.port.handle_request(set_line_coding(2), rig.io));
-    expect(not rig.port.handle_request(vendor, rig.io));
+    expect(not rig.cdc.handle_request(clear_halt(0x84), rig.io));
+    expect(not rig.cdc.handle_request(clear_halt(data_in_address, 1), rig.io));
+    expect(not rig.cdc.handle_request(set_line_coding(2), rig.io));
+    expect(not rig.cdc.handle_request(vendor, rig.io));
     expect(
-      not rig.port.handle_request(class_request(0x23, false, 0, 0, 0), rig.io))
+      not rig.cdc.handle_request(class_request(0x23, false, 0, 0, 0), rig.io))
       << "SEND_BREAK isn't listed in the descriptors";
-    expect(not rig.port.control_lines().dtr());
-    expect(not rig.port.write_string_descriptor(4, rig.io));
+    expect(not rig.cdc.control_lines().dtr());
+    expect(not rig.cdc.write_string_descriptor(4, rig.io));
   };
 }
 
@@ -652,18 +653,17 @@ void descriptor_test()
 
     // Exercise: the enumerator passes the numbers the first time only
     auto const first =
-      rig.port.write_descriptors({ .interface = 2, .string = 4 }, rig.io);
+      rig.cdc.write_descriptors({ .interface = 2, .string = 4 }, rig.io);
     rig.io.m_to_host.clear();
-    auto const second = rig.port.write_descriptors({}, rig.io);
+    auto const second = rig.cdc.write_descriptors({}, rig.io);
 
     // Verify
     expect(expected_count == first);
     expect(expected_count == second);
     expect(std::ranges::equal(expected, rig.io.m_to_host));
     // Requests now have to name interface 2
-    expect(not rig.port.handle_request(set_control_line_state(1), rig.io));
-    expect(
-      rig.port.handle_request(class_request(0x22, false, 1, 2, 0), rig.io));
+    expect(not rig.cdc.handle_request(set_control_line_state(1), rig.io));
+    expect(rig.cdc.handle_request(class_request(0x22, false, 1, 2, 0), rig.io));
   };
 
   "The port works behind an enumerator"_test = []() {
@@ -675,7 +675,7 @@ void descriptor_test()
                                .serial_number = u"0001",
                                .vendor_id = 0x1234,
                                .product_id = 0x5678 };
-    hal::usb::inplace_enumerator enumerator(control, info, rig.port);
+    hal::usb::inplace_enumerator enumerator(control, info, rig.cdc);
     enumerator.poll();
     hal::usb::setup_packet const get_configuration({
       .device_to_host = true,
@@ -705,7 +705,7 @@ void descriptor_test()
     enumerator.poll();
 
     // Verify
-    expect(rig.port.control_lines().dtr());
+    expect(rig.cdc.control_lines().dtr());
     expect(that % 0 == control.m_stall_calls);
   };
 }

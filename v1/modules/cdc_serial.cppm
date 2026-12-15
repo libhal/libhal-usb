@@ -130,25 +130,28 @@ export struct cdc_control_lines
  *
  * The host sees a USB CDC-ACM device and gives it a serial port, such as
  * `/dev/ttyACM0` on Linux, `/dev/cu.usbmodem*` on macOS or a COM port on
- * Windows, without installing a driver. On the device it is a `hal::serial`,
- * so `hal::print()` and drivers that take a serial port work with it.
+ * Windows, without installing a driver.
  *
- * Give it to an enumerator and call the enumerator's `poll()` regularly. The
- * host's requests are only answered there.
+ * This class is the USB side. Give it to an enumerator and call the
+ * enumerator's `poll()` regularly. The host's requests are only answered
+ * there. To send and receive data, construct a `cdc_serial::port` from it,
+ * which is a `hal::serial`, so `hal::print()` and drivers that take a serial
+ * port work with it.
  *
  * ```cpp
  * // clock, control, bulk_out, bulk_in and interrupt_in come from the MCU's
  * // library
  * std::array<hal::byte, 256> receive_buffer{};
- * hal::usb::cdc_serial port(
+ * hal::usb::cdc_serial cdc(
  *   clock, bulk_out, bulk_in, interrupt_in, receive_buffer);
+ * hal::usb::cdc_serial::port port(cdc);
  * hal::usb::inplace_enumerator enumerator(control,
  *                                         { .manufacturer = u"libhal",
  *                                           .product = u"Serial demo",
  *                                           .serial_number = u"0001",
  *                                           .vendor_id = 0x1209,
  *                                           .product_id = 0x0001 },
- *                                         port);
+ *                                         cdc);
  *
  * auto const buffer = port.receive_buffer();
  * auto read = port.receive_count();
@@ -162,37 +165,19 @@ export struct cdc_control_lines
  * }
  * ```
  *
- * **Receiving:** `receive_count()` copies what the host has sent into the
- * receive buffer, and nothing else does. A single call never adds more bytes
- * than the buffer holds. While the application doesn't call it, the host waits
- * with the rest of its data. No data is lost if the application reads every
- * new byte before it calls `receive_count()` again.
- *
- * **Sending:** `write()` waits at most 10 ms for the host to take each packet.
- * If the host doesn't, because no program has the port open for example, the
- * rest of the data is dropped. Later writes are dropped too, for 100 ms or
- * until the host sends data or a request, so that a device that nobody listens
- * to isn't slowed down by each write. Data written before the host has
- * configured the device, or while the bus is suspended and the device may not
- * wake the host, is dropped right away.
- *
- * **Settings:** USB has no baud rate, so `configure()` does nothing.
- * `line_coding()` returns the settings the host asked for, which a USB to UART
- * bridge can apply to its UART.
- *
- * Call `write()`, `receive_count()` and the enumerator's `poll()` from the same
- * context, or guard them with a lock.
+ * Call the port's `write()` and `receive_count()` and the enumerator's `poll()`
+ * from the same context, or guard them with a lock.
  *
  * The specifications are at
  * https://www.usb.org/document-library/class-definitions-communication-devices-12
  */
-export class cdc_serial final
-  : public hal::serial
-  , public hal::usb::interface
+export class cdc_serial final : public hal::usb::interface
 {
 public:
+  class port;
+
   /**
-   * @brief Construct a serial port from the endpoints it uses
+   * @brief Construct the USB side of a serial port from its endpoints
    *
    * @param p_clock - measures how long to wait for the host. Must outlive this
    * object.
@@ -245,11 +230,6 @@ private:
     ready,
   };
 
-  void driver_configure(settings const& p_settings) override;
-  void driver_write(mem::scatter_span<byte const> p_data) override;
-  circular_span<byte const> driver_receive_buffer() override;
-  usize driver_receive_count() override;
-
   descriptor_count driver_write_descriptors(descriptor_start p_start,
                                             endpoint_io& p_endpoint) override;
   bool driver_write_string_descriptor(u8 p_index,
@@ -274,5 +254,50 @@ private:
   /// Number of the first of the port's two USB interfaces
   u8 m_control_interface = 0;
   link_state m_link = link_state::detached;
+};
+
+/**
+ * @brief The `hal::serial` that sends and receives a `cdc_serial`'s data
+ *
+ * Constructed from a `cdc_serial`, which must outlive it. The received data
+ * and its count are kept there, so every port constructed from the same
+ * `cdc_serial` sees the same data.
+ *
+ * **Receiving:** `receive_count()` copies what the host has sent into the
+ * receive buffer, and nothing else does. A single call never adds more bytes
+ * than the buffer holds. While the application doesn't call it, the host waits
+ * with the rest of its data. No data is lost if the application reads every
+ * new byte before it calls `receive_count()` again.
+ *
+ * **Sending:** `write()` waits at most 10 ms for the host to take each packet.
+ * If the host doesn't, because no program has the port open for example, the
+ * rest of the data is dropped. Later writes are dropped too, for 100 ms or
+ * until the host sends data or a request, so that a device that nobody listens
+ * to isn't slowed down by each write. Data written before the host has
+ * configured the device, or while the bus is suspended and the device may not
+ * wake the host, is dropped right away.
+ *
+ * **Settings:** USB has no baud rate, so `configure()` does nothing.
+ * `cdc_serial::line_coding()` returns the settings the host asked for, which a
+ * USB to UART bridge can apply to its UART.
+ */
+class cdc_serial::port final : public hal::serial
+{
+public:
+  /// @param p_cdc - the USB side of the serial port
+  explicit port(hal::ref<cdc_serial> p_cdc [[clang::lifetimebound]]);
+  port(port const&) = delete;
+  port& operator=(port const&) = delete;
+  port(port&&) = delete;
+  port& operator=(port&&) = delete;
+  ~port() = default;
+
+private:
+  void driver_configure(settings const& p_settings) override;
+  void driver_write(mem::scatter_span<byte const> p_data) override;
+  circular_span<byte const> driver_receive_buffer() override;
+  usize driver_receive_count() override;
+
+  hal::ref<cdc_serial> m_cdc;
 };
 }  // namespace hal::usb::inline v1

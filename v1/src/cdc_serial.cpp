@@ -48,52 +48,6 @@ cdc_control_lines cdc_serial::control_lines() const
   return m_control_lines;
 }
 
-void cdc_serial::driver_configure(settings const&)
-{
-  // USB has no serial line to configure
-}
-
-void cdc_serial::driver_write(mem::scatter_span<byte const> p_data)
-{
-  using namespace std::chrono_literals;
-  // A host that reads the port asks for data at least every millisecond
-  constexpr auto packet_time_limit = 10ms;
-  constexpr auto pause_after_timeout = 100ms;
-
-  bool const paused = m_clock->uptime() < m_write_resume_time;
-  if ((m_link != link_state::ready) or paused or (p_data.length() == 0)) {
-    return;
-  }
-
-  try {
-    write_and_flush(*m_data_in, p_data, packet_time_limit);
-  } catch (hal::timed_out const&) {
-    m_write_resume_time = hal::future_deadline(*m_clock, pause_after_timeout);
-  }
-}
-
-circular_span<byte const> cdc_serial::driver_receive_buffer()
-{
-  return std::span<byte const>(m_receive_buffer);
-}
-
-usize cdc_serial::driver_receive_count()
-{
-  // Fill the buffer from the next byte's position to its end, then from its
-  // start up to that position
-  auto const position = m_receive_count % m_receive_buffer.size();
-  mem::scatter_array<byte, 2> const free_space(
-    m_receive_buffer.subspan(position), m_receive_buffer.first(position));
-
-  auto const received = m_data_out->read(free_space);
-  if (received != 0) {
-    m_receive_count += received;
-    // A host that sends data is likely to read too
-    m_write_resume_time = 0;
-  }
-  return m_receive_count;
-}
-
 cdc_serial::descriptor_count cdc_serial::driver_write_descriptors(
   descriptor_start p_start,
   endpoint_io& p_endpoint)
@@ -315,5 +269,60 @@ void cdc_serial::driver_handle_host_event(host_event p_event)
     default:
       break;
   }
+}
+
+cdc_serial::port::port(hal::ref<cdc_serial> p_cdc)
+  : m_cdc(p_cdc)
+{
+}
+
+void cdc_serial::port::driver_configure(settings const&)
+{
+  // USB has no serial line to configure
+}
+
+void cdc_serial::port::driver_write(mem::scatter_span<byte const> p_data)
+{
+  using namespace std::chrono_literals;
+  // A host that reads the port asks for data at least every millisecond
+  constexpr auto packet_time_limit = 10ms;
+  constexpr auto pause_after_timeout = 100ms;
+
+  auto& cdc = *m_cdc;
+  bool const paused = cdc.m_clock->uptime() < cdc.m_write_resume_time;
+  if ((cdc.m_link != link_state::ready) or paused or (p_data.length() == 0)) {
+    return;
+  }
+
+  try {
+    write_and_flush(*cdc.m_data_in, p_data, packet_time_limit);
+  } catch (hal::timed_out const&) {
+    cdc.m_write_resume_time =
+      hal::future_deadline(*cdc.m_clock, pause_after_timeout);
+  }
+}
+
+circular_span<byte const> cdc_serial::port::driver_receive_buffer()
+{
+  return std::span<byte const>(m_cdc->m_receive_buffer);
+}
+
+usize cdc_serial::port::driver_receive_count()
+{
+  auto& cdc = *m_cdc;
+  // Fill the buffer from the next byte's position to its end, then from its
+  // start up to that position
+  auto const position = cdc.m_receive_count % cdc.m_receive_buffer.size();
+  mem::scatter_array<byte, 2> const free_space(
+    cdc.m_receive_buffer.subspan(position),
+    cdc.m_receive_buffer.first(position));
+
+  auto const received = cdc.m_data_out->read(free_space);
+  if (received != 0) {
+    cdc.m_receive_count += received;
+    // A host that sends data is likely to read too
+    cdc.m_write_resume_time = 0;
+  }
+  return cdc.m_receive_count;
 }
 }  // namespace hal::usb::inline v1

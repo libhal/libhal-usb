@@ -185,8 +185,6 @@ export struct cdc_control_lines
  *
  * The specifications are at
  * https://www.usb.org/document-library/class-definitions-communication-devices-12
- *
- * @warning This class has not been tested on hardware yet.
  */
 export class cdc_serial final
   : public hal::serial

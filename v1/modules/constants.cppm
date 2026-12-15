@@ -18,47 +18,55 @@ import hal;
 
 namespace hal::usb::inline v1 {
 
+/// Sizes of the standard USB descriptors and requests, in bytes
 export namespace constants {
+/// Size of a device descriptor
 constexpr byte device_descriptor_size = 18;
+/// Size of a configuration descriptor, without the descriptors that follow it
 constexpr byte configuration_descriptor_size = 9;
+/// Size of an interface descriptor
 constexpr byte interface_descriptor_size = 9;
+/// Size of an endpoint descriptor
 constexpr byte endpoint_descriptor_size = 7;
+/// Size of an interface association descriptor
 constexpr byte interface_association_descriptor_size = 0x08;
+/// Size of a setup packet
 constexpr byte standard_request_size = 8;
 }  // namespace constants
 
 // Maybe move these enum classes into the constants namespace
-// Assigned by USB-IF
+/// Class codes assigned by the USB Implementers Forum (USB-IF)
 export enum class class_code : hal::byte
 {
   use_interface_descriptor =
-    0x00,               // Use class information in the Interface Descriptors
-  audio = 0x01,         // Audio device class
-  cdc_control = 0x02,   // Communications and CDC Control
-  hid = 0x03,           // Human Interface Device
-  physical = 0x05,      // Physical device class
-  image = 0x06,         // Still Imaging device
-  printer = 0x07,       // Printer device
-  mass_storage = 0x08,  // Mass Storage device
-  hub = 0x09,           // Hub device
-  cdc_data = 0x0A,      // CDC-Data device
-  smart_card = 0x0B,    // Smart Card device
-  content_security = 0x0D,      // Content Security device
-  video = 0x0E,                 // Video device
-  personal_healthcare = 0x0F,   // Personal Healthcare device
-  audio_video = 0x10,           // Audio/Video Devices
-  billboard = 0x11,             // Billboard Device Class
-  usb_c_bridge = 0x12,          // USB Type-C Bridge Class
-  bulk_display = 0x13,          // USB Bulk Display Protocol Device Class
-  mctp = 0x14,                  // MCTP over USB Protocol Endpoint Device Class
-  i3c = 0x3C,                   // I3C Device Class
-  diagnostic = 0xDC,            // Diagnostic Device
-  wireless_controller = 0xE0,   // Wireless Controller
-  misc = 0xEF,                  // Miscellaneous
-  application_specific = 0xFE,  // Application Specific
-  vendor_specific = 0xFF        // Vendor Specific
+    0x00,               ///< Use class information in the Interface Descriptors
+  audio = 0x01,         ///< Audio device class
+  cdc_control = 0x02,   ///< Communications and CDC Control
+  hid = 0x03,           ///< Human Interface Device
+  physical = 0x05,      ///< Physical device class
+  image = 0x06,         ///< Still Imaging device
+  printer = 0x07,       ///< Printer device
+  mass_storage = 0x08,  ///< Mass Storage device
+  hub = 0x09,           ///< Hub device
+  cdc_data = 0x0A,      ///< CDC-Data device
+  smart_card = 0x0B,    ///< Smart Card device
+  content_security = 0x0D,     ///< Content Security device
+  video = 0x0E,                ///< Video device
+  personal_healthcare = 0x0F,  ///< Personal Healthcare device
+  audio_video = 0x10,          ///< Audio/Video Devices
+  billboard = 0x11,            ///< Billboard Device Class
+  usb_c_bridge = 0x12,         ///< USB Type-C Bridge Class
+  bulk_display = 0x13,         ///< USB Bulk Display Protocol Device Class
+  mctp = 0x14,                 ///< MCTP over USB Protocol Endpoint Device Class
+  i3c = 0x3C,                  ///< I3C Device Class
+  diagnostic = 0xDC,           ///< Diagnostic Device
+  wireless_controller = 0xE0,  ///< Wireless Controller
+  misc = 0xEF,                 ///< Miscellaneous
+  application_specific = 0xFE,  ///< Application Specific
+  vendor_specific = 0xFF        ///< Vendor Specific
 };
 
+/// How an endpoint transfers data, as encoded in its endpoint descriptor
 export enum class transfer_type : hal::byte
 {
   control = 0x00,
@@ -67,7 +75,7 @@ export enum class transfer_type : hal::byte
   interrupt = 0x03,
 };
 
-// Default types
+/// The type field of a standard descriptor
 export enum class descriptor_type : hal::byte
 {
   device = 0x1,

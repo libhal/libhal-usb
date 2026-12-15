@@ -27,20 +27,28 @@ import :constants;
 
 namespace hal::usb::inline v1 {
 
+/// A type that implements `hal::usb::interface`
 export template<typename T>
 concept usb_interface_concept = std::derived_from<T, interface>;
 
+/// The fields of an interface descriptor
 export struct interface_descriptor_info
 {
-  u8 interface_number;
-  u8 alternate_setting;
-  u8 num_endpoints;
-  class_code interface_class;
-  u8 interface_subclass;
-  u8 interface_protocol;
-  u8 interface_string_index;
+  u8 interface_number;         ///< Index of the interface, starting at 0
+  u8 alternate_setting;        ///< Which alternate setting this describes
+  u8 num_endpoints;            ///< Endpoints it uses, without the control one
+  class_code interface_class;  ///< Class code
+  u8 interface_subclass;       ///< Subclass code, defined by the class
+  u8 interface_protocol;       ///< Protocol code, defined by the class
+  u8 interface_string_index;   ///< Index of its string descriptor, 0 for none
 };
 
+/**
+ * @brief Build the bytes of an interface descriptor
+ *
+ * @param p_info - the fields of the descriptor
+ * @return the descriptor, as the host reads it
+ */
 export constexpr auto generate_interface_descriptor(
   interface_descriptor_info p_info)
 {
@@ -72,11 +80,24 @@ export constexpr auto generate_interface_descriptor(
 // `hal::usb::endpoint` is the common base of every USB endpoint interface
 // (control/in/out) but is not itself exported from the `hal` module, so
 // membership is checked structurally instead of via `std::is_base_of_v`.
+
+/// A USB endpoint: control, in or out
 export template<typename T>
 concept usb_endpoint_type = requires(T& t) {
   { t.info() } -> std::same_as<hal::usb::endpoint_info>;
 };
 
+/**
+ * @brief Build the bytes of an endpoint descriptor
+ *
+ * The address and the maximum packet size come from the endpoint, and the
+ * transfer type from the interface it implements.
+ *
+ * @param p_endpoint - the endpoint to describe
+ * @param p_interval - the descriptor's `bInterval`: how often the host polls
+ * an interrupt endpoint
+ * @return the descriptor, as the host reads it
+ */
 export constexpr auto generate_endpoint_descriptor(
   usb_endpoint_type auto& p_endpoint,
   u8 p_interval)

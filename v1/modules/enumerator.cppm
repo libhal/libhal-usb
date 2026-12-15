@@ -120,7 +120,7 @@ export struct info
    * Bus-powered devices must not request more than 500mA. Self-powered
    * devices may request less to indicate minimal bus draw.
    *
-   * Default: 500mA
+   * Default: 250mA
    */
   u16 max_power_mA = 250;
 
@@ -935,6 +935,16 @@ private:
   hal::subscription m_subscription;
 };
 
+/// @cond INTERNAL
+/// Holds inplace_enumerator's interface array. It is a base class so the array
+/// is constructed before the enumerator base that refers to it.
+template<usize InterfaceCount>
+struct inplace_interface_storage
+{
+  std::array<hal::ref<interface>, InterfaceCount> m_interface_storage;
+};
+/// @endcond
+
 /**
  * @brief USB Device Enumerator with in-place interface storage.
  *
@@ -958,14 +968,6 @@ private:
  * hal::usb::inplace_enumerator enumerator(usb1, device_info, usb_cdc, usb_hid);
  * ```
  */
-/// Holds inplace_enumerator's interface array. It is a base class so the array
-/// is constructed before the enumerator base that refers to it.
-template<usize InterfaceCount>
-struct inplace_interface_storage
-{
-  std::array<hal::ref<interface>, InterfaceCount> m_interface_storage;
-};
-
 export template<usize InterfaceCount>
 class inplace_enumerator
   : private inplace_interface_storage<InterfaceCount>
@@ -1006,6 +1008,7 @@ public:
   inplace_enumerator& operator=(inplace_enumerator&&) = delete;
 };
 
+/// Takes the number of interfaces from the constructor's arguments
 export template<typename... Interfaces>
 inplace_enumerator(hal::ref<control_endpoint>, info const&, Interfaces&...)
   -> inplace_enumerator<sizeof...(Interfaces)>;

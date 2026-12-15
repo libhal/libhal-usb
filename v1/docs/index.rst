@@ -12,6 +12,8 @@ and ``hal::usb::interface``.
 
    * - Running a USB device
      - :doc:`Enumerator <enumerator>`
+   * - Ready-made USB interfaces
+     - :doc:`CDC serial port <cdc_serial>`
    * - Writing a USB interface
      - :doc:`Endpoints <endpoints>`, :doc:`Descriptors <descriptors>`, :doc:`Constants <constants>`
 
@@ -20,6 +22,7 @@ and ``hal::usb::interface``.
    :maxdepth: 1
 
    enumerator
+   cdc_serial
    endpoints
    descriptors
    constants

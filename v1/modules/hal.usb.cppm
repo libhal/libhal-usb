@@ -14,6 +14,7 @@
 
 export module hal.usb;
 
+export import :cdc_serial;
 export import :constants;
 export import :descriptors;
 export import :endpoints;

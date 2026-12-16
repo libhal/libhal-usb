@@ -290,7 +290,7 @@ void cdc_serial::port::driver_write(mem::scatter_span<byte const> p_data)
 
   auto& cdc = *m_cdc;
   bool const paused = cdc.m_clock->uptime() < cdc.m_write_resume_time;
-  if ((cdc.m_link != link_state::ready) or paused or (p_data.length() == 0)) {
+  if ((cdc.m_link != link_state::ready) or paused or p_data.empty()) {
     return;
   }
 
@@ -304,7 +304,7 @@ void cdc_serial::port::driver_write(mem::scatter_span<byte const> p_data)
 
 circular_span<byte const> cdc_serial::port::driver_receive_buffer()
 {
-  return std::span<byte const>(m_cdc->m_receive_buffer);
+  return m_cdc->m_receive_buffer;
 }
 
 usize cdc_serial::port::driver_receive_count()

@@ -264,10 +264,10 @@ private:
  * `cdc_serial` sees the same data.
  *
  * **Receiving:** `receive_count()` copies what the host has sent into the
- * receive buffer, and nothing else does. A single call never adds more bytes
- * than the buffer holds. While the application doesn't call it, the host waits
- * with the rest of its data. No data is lost if the application reads every
- * new byte before it calls `receive_count()` again.
+ * receive buffer. A single call never adds more bytes than the buffer holds.
+ * While the application doesn't call it, the host waits with the rest of its
+ * data. No data is lost if the application reads every new byte before it calls
+ * `receive_count()` again.
  *
  * **Sending:** `write()` waits at most 10 ms for the host to take each packet.
  * If the host doesn't, because no program has the port open for example, the

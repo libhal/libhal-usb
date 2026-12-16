@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Note: Khalil Estell has not read the tests in this file.
+
 #include <boost/ut.hpp>
 
 import std;
@@ -110,7 +112,7 @@ private:
     if (not m_host_reads) {
       throw hal::timed_out(this);
     }
-    if (p_data.length() == 0) {
+    if (p_data.empty()) {
       m_empty_writes++;
     }
     for (auto const chunk : p_data.spans()) {

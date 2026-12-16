@@ -30,10 +30,13 @@ libhal_project_init()
 libhal_add_library(usb
     MODULES
         modules/hal.usb.cppm
+        modules/cdc_serial.cppm
         modules/constants.cppm
         modules/descriptors.cppm
         modules/endpoints.cppm
         modules/enumerator.cppm
+    SOURCES
+        src/cdc_serial.cpp
 )
 
 target_link_libraries(usb
@@ -47,6 +50,7 @@ libhal_install_library(usb NAMESPACE libhal PACKAGE_NAME libhal-usb)
 libhal_add_tests(usb
     TEST_NAMES
         main
+        cdc_serial
         constants
         descriptors
         endpoints

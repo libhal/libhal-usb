@@ -35,7 +35,7 @@ class libhal_usb_conan(ConanFile):
                    "utilities for embedded systems using modern C++")
     topics = ("usb", "embedded", "hardware", "hal")
     settings = "compiler", "build_type", "os", "arch"
-    exports_sources = "modules/*", "tests/*", "CMakeLists.txt", "LICENSE"
+    exports_sources = "modules/*", "src/*", "tests/*", "CMakeLists.txt", "LICENSE"
     package_type = "static-library"
     shared = False
 
@@ -97,6 +97,8 @@ class libhal_usb_conan(ConanFile):
                       transitive_headers=True)
         self.requires("libhal-util/[>=6.0.0-alpha.17 <7, include_prerelease]",
                       transitive_headers=True)
+        # 0.3.0 is the first with scatter_span::empty()
+        self.requires("scatter_span/[>=0.3.0 <1]", transitive_headers=True)
 
     def layout(self):
         build_path = Path("build") / (

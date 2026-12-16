@@ -568,8 +568,11 @@ private:
       }
     }
 
-    if (!request_handled) {
+    if (not request_handled) {
+      // Nothing may be written after this. A write would replace the stall and
+      // tell the host that the request succeeded.
       send_error_to_host();
+      return;
     }
 
     m_ctrl_ep->write({}, m_info.control_write_time_limit);

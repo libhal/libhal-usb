@@ -322,6 +322,61 @@ void malformed_request_test()
   };
 }
 
+void interface_request_test()
+{
+  using namespace boost::ut;
+
+  hal::usb::setup_packet const request({
+    .device_to_host = false,
+    .type = hal::usb::setup_packet::request_type::class_t,
+    .recipient = hal::usb::setup_packet::request_recipient::interface,
+    .request = 0x7F,
+    .value = 0,
+    .index = 0,
+    .length = 0,
+  });
+
+  "[success] a request an interface handles ends with an empty packet"_test =
+    [&request]() {
+      // Setup
+      test_rig rig;
+      rig.en.poll();
+      rig.iface.m_handle_request_result = true;
+      rig.ctrl_ep.reset_write_log();
+      auto const stalls_before = rig.ctrl_ep.m_stall_calls;
+
+      // Exercise
+      rig.ctrl_ep.set_read_data(request.raw_request_bytes);
+      rig.ctrl_ep.queue_event(hal::usb::bus_event::setup_packet);
+      rig.en.poll();
+
+      // Verify
+      expect(that % 1 == rig.iface.m_handle_request_calls);
+      expect(that % 1 == rig.ctrl_ep.m_write_call_count);
+      expect(rig.ctrl_ep.m_last_write_was_zlp);
+      expect(that % stalls_before == rig.ctrl_ep.m_stall_calls);
+    };
+
+  "[failure] a request no interface handles is stalled and nothing else"_test =
+    [&request]() {
+      // Setup
+      test_rig rig;
+      rig.en.poll();
+      rig.ctrl_ep.reset_write_log();
+      auto const stalls_before = rig.ctrl_ep.m_stall_calls;
+
+      // Exercise
+      rig.ctrl_ep.set_read_data(request.raw_request_bytes);
+      rig.ctrl_ep.queue_event(hal::usb::bus_event::setup_packet);
+      rig.en.poll();
+
+      // Verify
+      expect(that % 1 == rig.iface.m_handle_request_calls);
+      expect(that % (stalls_before + 1) == rig.ctrl_ep.m_stall_calls);
+      expect(that % 0 == rig.ctrl_ep.m_write_call_count);
+    };
+}
+
 void ownership_test()
 {
   using namespace boost::ut;
@@ -373,5 +428,6 @@ int main()
   set_configuration_test();
   get_status_test();
   malformed_request_test();
+  interface_request_test();
   ownership_test();
 }

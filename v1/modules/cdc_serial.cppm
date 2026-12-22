@@ -135,7 +135,7 @@ export struct cdc_control_lines
  * This class is the USB side. Give it to an enumerator and call the
  * enumerator's `poll()` regularly. The host's requests are only answered
  * there. To send and receive data, construct a `cdc_serial::port` from it,
- * which is a `hal::serial`, so `hal::print()` and drivers that take a serial
+ * which is a `hal::serial`, so `hal::write()` and drivers that take a serial
  * port work with it.
  *
  * ```cpp
@@ -160,7 +160,9 @@ export struct cdc_control_lines
  *
  *   auto const count = port.receive_count();
  *   for (; read != count; read++) {
- *     hal::print<32>(port, "received 0x%02X\n", buffer[read]);
+ *     // Echo what the host sent
+ *     std::array<hal::byte, 1> const byte{ buffer[read] };
+ *     port.write({ byte });
  *   }
  * }
  * ```

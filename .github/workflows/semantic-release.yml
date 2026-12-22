@@ -20,6 +20,12 @@ on:
 permissions:
   contents: write
 
+# Versions are computed from the tags present when a run starts. Don't let two
+# pushes compute the same version.
+concurrency:
+  group: semantic-release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest

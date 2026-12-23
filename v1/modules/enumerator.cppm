@@ -428,18 +428,19 @@ private:
   void handle_bus_event(bus_event p_event)
   {
     switch (p_event) {
-      case hal::usb::bus_event::reset:
+      using enum bus_event;
+      case reset:
         handle_reset();
         break;
-      case hal::usb::bus_event::setup_packet:
+      case setup_packet:
         handle_setup_packet();
         break;
-      case hal::usb::bus_event::data_packet:
+      case data_packet:
         break;
-      case hal::usb::bus_event::resume:
+      case resume:
         pass_host_event_to_interfaces(host_event::resume);
         break;
-      case hal::usb::bus_event::suspend: {
+      case suspend: {
         bool const wakeup_granted = m_ctrl_ep->remote_wakeup_granted();
         if (wakeup_granted) {
           pass_host_event_to_interfaces(host_event::suspend_with_wakeup);
@@ -448,13 +449,13 @@ private:
         }
         break;
       }
-      case hal::usb::bus_event::sleep:
+      case sleep:
         pass_host_event_to_interfaces(host_event::sleep);
         break;
-      case hal::usb::bus_event::u1_sleep:
+      case u1_sleep:
         pass_host_event_to_interfaces(host_event::u1_sleep);
         break;
-      case hal::usb::bus_event::u2_sleep:
+      case u2_sleep:
         pass_host_event_to_interfaces(host_event::u2_sleep);
         break;
     }
@@ -540,17 +541,17 @@ private:
   void dispatch_setup_packet(setup_packet& p_request)
   {
     switch (p_request.get_recipient()) {
-      case setup_packet::request_recipient::invalid:
+      using enum setup_packet::request_recipient;
+      case invalid:
         send_error_to_host();
         return;
 
-      case setup_packet::request_recipient::device:
+      case device:
         handle_standard_device_request(p_request);
         return;
 
-      case setup_packet::request_recipient::interface:
-        [[fallthrough]];
-      case setup_packet::request_recipient::endpoint:
+      case interface:
+      case endpoint:
         handle_interface_request(p_request);
         return;
     }
@@ -594,7 +595,8 @@ private:
 
     auto const request = determine_standard_request(p_request);
     switch (request) {
-      case standard_request_types::set_address: {
+      using enum standard_request_types;
+      case set_address: {
         m_ctrl_ep->write(
           {}, m_info.control_write_time_limit);  // ZLP must precede the
                                                  // address change
@@ -602,12 +604,12 @@ private:
         return;
       }
 
-      case standard_request_types::get_descriptor: {
+      case get_descriptor: {
         send_requested_descriptor(p_request);
         break;
       }
 
-      case standard_request_types::get_configuration: {
+      case get_configuration: {
         auto const payload = std::to_array<byte const, 1>({ 1 });
         write_and_flush(*m_ctrl_ep,
                         std::span<byte const>(payload),
@@ -615,14 +617,14 @@ private:
         break;
       }
 
-      case standard_request_types::set_configuration: {
+      case set_configuration: {
         m_enumerated = true;
         pass_host_event_to_interfaces(hal::usb::host_event::enumerated);
         m_ctrl_ep->write({}, m_info.control_write_time_limit);
         break;
       }
 
-      case hal::usb::standard_request_types::get_status: {
+      case get_status: {
         bool const wakeup_granted = m_ctrl_ep->remote_wakeup_granted();
         byte const status =
           static_cast<byte>((m_info.self_powered << 0) | (wakeup_granted << 1));
@@ -633,7 +635,7 @@ private:
         break;
       }
 
-      case standard_request_types::clear_feature: {
+      case clear_feature: {
         auto const value = static_cast<feature>(p_request.value());
         if (value == feature::device_remote_wakeup) {
           m_ctrl_ep->remote_wakeup_enable(false);
@@ -643,7 +645,7 @@ private:
         m_ctrl_ep->stall(true);
         break;
       }
-      case standard_request_types::set_feature: {
+      case set_feature: {
         auto const value = static_cast<feature>(p_request.value());
         auto const lpm = m_ctrl_ep->supports_lpm();
         if (value == feature::device_remote_wakeup and m_info.remote_wakeup and
@@ -655,7 +657,7 @@ private:
         m_ctrl_ep->stall(true);
         break;
       }
-      case standard_request_types::invalid:
+      case invalid:
       default:
         send_error_to_host();
     }

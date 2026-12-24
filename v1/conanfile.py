@@ -93,7 +93,8 @@ class libhal_usb_conan(ConanFile):
     def requirements(self):
         # libhal 5 and libhal-util 6 are only released as pre-releases
         # (alpha.N) so far. Remove include_prerelease once they are published.
-        self.requires("libhal/[>=5.0.0-alpha.30 <6, include_prerelease]",
+        # 5.0.0-alpha.44 is the first with hal::usb::inline v5
+        self.requires("libhal/[>=5.0.0-alpha.44 <6, include_prerelease]",
                       transitive_headers=True)
         self.requires("libhal-util/[>=6.0.0-alpha.17 <7, include_prerelease]",
                       transitive_headers=True)

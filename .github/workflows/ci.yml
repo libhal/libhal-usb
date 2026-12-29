@@ -15,8 +15,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Path filtering is done here rather than with `on.<event>.paths` because a
+  # workflow skipped by a path filter never reports its checks, leaving
+  # required status checks stuck in "pending".
+  changes:
+    name: 🔍 Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      v1: ${{ steps.filter.outputs.v1 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            # Changes to the documentation don't start the builds.
+            v1:
+              - "v1/**/!(*.md)"
+              - ".github/workflows/ci.yml"
+
   # Builds the package and runs its unit tests and test_package.
   deployment_check_v1:
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      needs.changes.outputs.v1 == 'true'
     uses: libhal/ci/.github/workflows/package_and_upload_all.yml@5.x.y
     with:
       modules_support_needed: true
@@ -27,11 +54,13 @@ jobs:
     secrets: inherit
 
   # Single status check for branch protection. Passes when every needed job
-  # either succeeded or was skipped.
+  # either succeeded or was skipped because its directory was untouched.
   ci_status:
     name: ✅ CI Status
     if: always()
-    needs: [deployment_check_v1]
+    needs:
+      - changes
+      - deployment_check_v1
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

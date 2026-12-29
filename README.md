@@ -145,7 +145,7 @@ of an API, improve performance, or improve code size efficiency are made.
 
 ## :busts_in_silhouette: Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details.
+See [`CONTRIBUTING.md`](https://github.com/libhal/.github/blob/main/CONTRIBUTING.md) for details.
 
 ## License
 

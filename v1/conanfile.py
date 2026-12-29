@@ -35,7 +35,7 @@ class libhal_usb_conan(ConanFile):
                    "utilities for embedded systems using modern C++")
     topics = ("usb", "embedded", "hardware", "hal")
     settings = "compiler", "build_type", "os", "arch"
-    exports_sources = "modules/*", "src/*", "tests/*", "CMakeLists.txt", "LICENSE"
+    exports_sources = "modules/*", "src/*", "tests/*", "CMakeLists.txt"
     package_type = "static-library"
     shared = False
 
@@ -110,6 +110,12 @@ class libhal_usb_conan(ConanFile):
         )
         cmake_layout(self, build_folder=str(build_path))
 
+    def export_sources(self):
+        # These files are in the root of the repository.
+        root = Path(self.recipe_folder).parent
+        copy(self, "LICENSE", src=root, dst=self.export_sources_folder)
+        copy(self, "NOTICE", src=root, dst=self.export_sources_folder)
+
     def set_version(self):
         # Use latest if not specified via command line
         if not self.version:
@@ -135,6 +141,9 @@ class libhal_usb_conan(ConanFile):
         cmake.install()
 
         copy(self, "LICENSE",
+             dst=Path(self.package_folder) / "licenses",
+             src=self.source_folder)
+        copy(self, "NOTICE",
              dst=Path(self.package_folder) / "licenses",
              src=self.source_folder)
 
